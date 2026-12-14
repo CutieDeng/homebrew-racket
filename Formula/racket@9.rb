@@ -39,8 +39,11 @@ class RacketAT9 < Formula
   # These files are amended when packages are installed or removed.
   skip_clean "lib/racket/launchers.rktd", "lib/racket/mans.rktd"
 
+  # The config names this keg's own directories, so it stays in the keg.
+  # Under HOMEBREW_PREFIX/etc an upgrade keeps the old version's file and
+  # the new racket would load the old keg's packages and compiled cache.
   def racket_config
-    etc/"racket/config.rktd"
+    libexec/"racket/config.rktd"
   end
 
   def system_cache_root
@@ -57,7 +60,7 @@ class RacketAT9 < Formula
         --enable-macprefix
         --prefix=#{prefix}
         --mandir=#{man}
-        --sysconfdir=#{etc}
+        --sysconfdir=#{libexec}
         --enable-useprefix
       ]
 
@@ -149,6 +152,15 @@ class RacketAT9 < Formula
       before installing this formula:
         brew uninstall minimal-racket
         brew uninstall --cask racket
+
+      The installation scope lives in this version's keg. After an upgrade,
+      install or link your own installation-scope packages again with
+        raco pkg install --scope installation ...
+      and repeat any `raco pkg config -i --set` settings.
+
+      The Racket config is #{racket_config}. A
+      #{HOMEBREW_PREFIX}/etc/racket directory left by an older version
+      is not read and can be removed.
     EOS
   end
 
@@ -157,6 +169,8 @@ class RacketAT9 < Formula
     require "timeout"
 
     assert_match "9.3.34", shell_output("#{bin}/racket -e '(displayln (version))'")
+    config_dir = shell_output("#{bin}/racket -l racket/base -l setup/dirs -e '(display (find-config-dir))'")
+    assert_equal (libexec/"racket").to_s, File.expand_path(config_dir)
     output = shell_output("#{bin}/racket -e '(require racket/pvector) (displayln (pvector->list (pvector 1 2 3)))'")
     assert_match "(1 2 3)", output
     system_cache_roots = [
