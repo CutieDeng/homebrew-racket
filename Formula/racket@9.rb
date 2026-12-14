@@ -6,7 +6,7 @@ class RacketAT9 < Formula
   desc "Modern programming language in the Lisp/Scheme family"
   homepage "https://racket-lang.org/"
   url "https://github.com/CutieDeng/racket/releases/download/release-9.3.34/racket-minimal-9.3.34-src.tgz"
-  version "9.3.34.1"
+  version "9.3.34.2"
   sha256 "bf86b336183887d1f8c39417c1d92087aa80d83bf17bb950035c3565de26a688"
   license any_of: ["MIT", "Apache-2.0"]
 
@@ -37,25 +37,6 @@ class RacketAT9 < Formula
 
   def system_cache_root
     prefix/"var/cache/racket/compiled"
-  end
-
-  def configure_racket
-    config_entries = [
-      "(default-scope . \"installation\")",
-      "(compiled-file-cache-roots . (user system))",
-      "(compiled-file-system-cache-root . \"#{system_cache_root}\")",
-    ].join(" ")
-    content = racket_config.read
-    %w[
-      default-scope
-      compiled-file-cache-roots
-      compiled-file-system-cache-root
-    ].each do |key|
-      content = content.gsub(/\s*\(#{Regexp.escape(key)}\s+\.\s+(?:"[^"]*"|\([^)]*\)|[^\s)]*)\)/, "")
-    end
-    raise "could not append Racket config entries" unless content.sub!(/\)\s*\z/, " #{config_entries})\n")
-
-    racket_config.atomic_write content
   end
 
   def install
@@ -96,24 +77,44 @@ class RacketAT9 < Formula
     end
 
     system bin/"raco", "setup", "--no-user", "--no-zo"
-    configure_racket
+
+    config_entries = [
+      "(default-scope . \"installation\")",
+      "(compiled-file-cache-roots . (user system))",
+      "(compiled-file-system-cache-root . \"#{system_cache_root}\")",
+    ].join(" ")
+    content = racket_config.read
+    %w[
+      default-scope
+      compiled-file-cache-roots
+      compiled-file-system-cache-root
+    ].each do |key|
+      content = content.gsub(/\s*\(#{Regexp.escape(key)}\s+\.\s+(?:"[^"]*"|\([^)]*\)|[^\s)]*)\)/, "")
+    end
+    raise "could not append Racket config entries" unless content.sub!(/\)\s*\z/, " #{config_entries})\n")
+
+    racket_config.atomic_write content
+
     # Bottles and source builds alike populate the system compiled cache and
     # prune ordinary compiled directories here: Homebrew rejects
     # `post_install` (FormulaAudit/InstallSteps) and its step DSL cannot
-    # express the globbing and filtered removal below.
-    setup_system_cache
-    remove_precompiled_cache
-  end
+    # express the globbing and filtered removal below. The steps are inline
+    # because Homebrew/SingleUseMethod rejects single-caller helpers.
+    system_cache_root.mkpath
+    with_setup_bootstrap_config do |config_dir|
+      system bin/"racket", "-U", "-G", config_dir.to_s, "-N", "raco", "-l-", "raco", "setup",
+             "--system", "--no-user", "--reset-cache", "-D", "--no-pkg-deps", "--no-launcher"
+    end
 
-  def system_cache_roots
-    [
-      prefix/"var/cache/racket/compiled#{share}/racket/collects",
-      prefix/"var/cache/racket/compiled#{share}/racket/pkgs",
-    ]
-  end
+    preserved_root = system_cache_root.cleanpath
+    Dir["#{prefix}/**/compiled"].sort_by(&:length).reverse_each do |dir|
+      path = Pathname(dir).cleanpath
+      next if path == preserved_root
+      next if path.to_s.start_with?("#{preserved_root}/") || preserved_root.to_s.start_with?("#{path}/")
+      next if dir.end_with?("/info-domain/compiled")
 
-  def system_cache_populated?
-    system_cache_roots.all? { |root| !Dir["#{root}/**/compiled/*.zo"].empty? }
+      rm_r dir
+    end
   end
 
   def with_setup_bootstrap_config
@@ -128,31 +129,6 @@ class RacketAT9 < Formula
 
       (config_dir/"config.rktd").write content
       yield config_dir
-    end
-  end
-
-  def setup_system_cache
-    system_cache_root.mkpath
-    with_setup_bootstrap_config do |config_dir|
-      system bin/"racket", "-U", "-G", config_dir.to_s, "-N", "raco", "-l-", "raco", "setup",
-             "--system", "--no-user", "--reset-cache", "-D", "--no-pkg-deps", "--no-launcher"
-    end
-  end
-
-  def preserve_compiled_cache_dir?(path)
-    path = Pathname(path).cleanpath
-    preserved_roots = [system_cache_root].map(&:cleanpath)
-    preserved_roots.any? do |root|
-      path == root || path.to_s.start_with?("#{root}/") || root.to_s.start_with?("#{path}/")
-    end
-  end
-
-  def remove_precompiled_cache
-    Dir["#{prefix}/**/compiled"].sort_by(&:length).reverse_each do |dir|
-      next if preserve_compiled_cache_dir?(dir)
-      next if dir.end_with?("/info-domain/compiled")
-
-      rm_r dir
     end
   end
 
@@ -175,7 +151,13 @@ class RacketAT9 < Formula
     assert_match "9.3.34", shell_output("#{bin}/racket -e '(displayln (version))'")
     output = shell_output("#{bin}/racket -e '(require racket/pvector) (displayln (pvector->list (pvector 1 2 3)))'")
     assert_match "(1 2 3)", output
-    assert system_cache_populated?, "system compiled cache is empty"
+    system_cache_roots = [
+      prefix/"var/cache/racket/compiled#{share}/racket/collects",
+      prefix/"var/cache/racket/compiled#{share}/racket/pkgs",
+    ]
+    system_cache_roots.each do |root|
+      refute_empty Dir["#{root}/**/compiled/*.zo"], "system compiled cache is empty: #{root}"
+    end
 
     empty_home = testpath/"empty-home"
     empty_home.mkpath
@@ -185,7 +167,8 @@ class RacketAT9 < Formula
     )
     assert_match "brew-empty-home-ok", output
 
-    (testpath/"interactive-packages.rkt").write <<~RACKET
+    interactive_packages = testpath/"interactive-packages.rkt"
+    interactive_packages.write <<~RACKET
       #lang racket/base
       (for ([p '(("main.rkt" "xrepl")
                  ("main.rkt" "expeditor")
@@ -194,7 +177,7 @@ class RacketAT9 < Formula
           (error (cadr p) "collection missing")))
       (displayln "interactive-packages-ok")
     RACKET
-    output = shell_output("#{bin}/racket #{testpath/"interactive-packages.rkt"}")
+    output = shell_output("#{bin}/racket #{interactive_packages}")
     assert_match "interactive-packages-ok", output
 
     output = shell_output("printf '1\\n' | #{bin}/racket")
