@@ -5,21 +5,13 @@
 class RacketAT9 < Formula
   desc "Modern programming language in the Lisp/Scheme family"
   homepage "https://racket-lang.org/"
-  url "https://github.com/CutieDeng/racket/releases/download/release-9.3.37/racket-minimal-9.3.37-src.tgz"
-  version "9.3.37.1"
-  sha256 "72cf005df1bd989581da9f3bdeb4a50883bfccca0fb428e47b3643bad634e759"
+  url "https://github.com/CutieDeng/racket/releases/download/release-9.3.38-rc1/racket-minimal-9.3.38-src.tgz"
+  version "9.3.38.1"
+  sha256 "cb309fe5b5f843d62dde677b220048acaf96e64fafd9b13345ff676a4ac423fa"
   license any_of: ["MIT", "Apache-2.0"]
 
   livecheck do
     skip "Private Racket fork releases are managed manually"
-  end
-
-  bottle do
-    root_url "https://github.com/CutieDeng/homebrew-racket/releases/download/release-9.3.37"
-    rebuild 1
-    sha256 arm64_tahoe:  "46af21273fa75cabaa9c4bb22d696b1be9faa33a32de1937acb94bd691be5e3f"
-    sha256 arm64_linux:  "0724e8e74c72d7d625a8050cc9ad5d3a5eaf8558e3ae07326dd5cf9dbfe42e1c"
-    sha256 x86_64_linux: "5d3cade91c9810d9460f6bfcc74fe56730d25b63e79ae387d664dfa7c786b1c2"
   end
 
   uses_from_macos "libffi"
@@ -168,7 +160,7 @@ class RacketAT9 < Formula
     require "pty"
     require "timeout"
 
-    assert_match "9.3.37", shell_output("#{bin}/racket -e '(displayln (version))'")
+    assert_match "9.3.38", shell_output("#{bin}/racket -e '(displayln (version))'")
     config_dir = shell_output("#{bin}/racket -l racket/base -l setup/dirs -e '(display (find-config-dir))'")
     assert_equal (libexec/"racket").to_s, File.expand_path(config_dir)
     output = shell_output("#{bin}/racket -e '(require racket/pvector) (displayln (pvector->list (pvector 1 2 3)))'")
@@ -203,7 +195,7 @@ class RacketAT9 < Formula
     assert_match "interactive-packages-ok", output
 
     output = shell_output("printf '1\\n' | #{bin}/racket")
-    assert_match "Welcome to Racket v9.3.37 [cs].", output
+    assert_match "Welcome to Racket v9.3.38 [cs].", output
     assert_match(/^> 1$/, output)
 
     output = shell_output("printf 'f\"hi\"\\n' | #{bin}/racket")
@@ -238,7 +230,7 @@ class RacketAT9 < Formula
         Process.detach(pid)
       end
     end
-    assert_match "Welcome to Racket v9.3.37 [cs].", pty_output
+    assert_match "Welcome to Racket v9.3.38 [cs].", pty_output
     assert_match "\n#t", pty_output
     refute_match(/no readline support/, pty_output)
     assert !pty_output.match?(/> \r?\n\(/), "empty input fell back to the plain REPL reader"
