@@ -14,6 +14,14 @@ class RacketAT9 < Formula
     skip "Private Racket fork releases are managed manually"
   end
 
+  bottle do
+    root_url "https://github.com/CutieDeng/homebrew-racket/releases/download/release-9.4.1"
+    rebuild 1
+    sha256 arm64_tahoe:  "df66266c3932558e3edff73f1b541d4f5a10c673bb98fc1b7857fa23f3f57b9a"
+    sha256 arm64_linux:  "fa2add63ce82d338a9a9a5278ec8197a7646dda1ddeee8c9dd1bc5f8bbd53a65"
+    sha256 x86_64_linux: "32fd3d7c34c8dedbf97a173bd8106130895e3c940367236a53c65f113e4beded"
+  end
+
   uses_from_macos "libffi"
 
   on_linux do
